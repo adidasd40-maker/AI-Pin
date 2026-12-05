@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Светлая тема по умолчанию; тёмная переопределяется в values-night.
+         Фон окна важен до отрисовки Compose — иначе на светлой теме мелькает тёмный фон. -->
+    <style name="Theme.DsPin" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#FFF3F5F9</item>
+        <item name="android:statusBarColor">#FFF3F5F9</item>
+        <item name="android:navigationBarColor">#FFF3F5F9</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+</resources>

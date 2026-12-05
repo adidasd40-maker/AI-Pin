@@ -1,0 +1,53 @@
+# Игнорируем всё тяжёлое и личное — в репозиторий идёт только код.
+# Проверено: проект весит 1,9 ГБ, из которых кода меньше 1 МБ.
+
+# --- Сборка ---
+.gradle/
+.kotlin/
+build/
+app/build/
+local.properties
+*.iml
+.idea/
+captures/
+.externalNativeBuild/
+.cxx/
+
+# --- Артефакты: APK не храним в git (для них есть Releases) ---
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+
+# --- Секреты: никогда не коммитим ---
+*.keystore
+*.jks
+*.p12
+keystore.properties
+secrets.properties
+*.pem
+
+# --- Тестовые данные и бэкапы (личные записи, голоса, базы) ---
+_test/
+_backup_dspin/
+_shots/
+voice_*.wav
+*.wav
+*.db
+*.db-wal
+*.db-shm
+*.aipinbak
+
+# --- Нативные библиотеки моделей (качаются приложением) ---
+# sherpa-onnx AAR лежит в app/libs — он нужен для сборки, см. README ниже.
+
+# --- ОС и редакторы ---
+Thumbs.db
+desktop.ini
+.DS_Store
+*.swp
+*.log
+
+# ������� ����������: �������� ��������, ��. README
+app/libs/*.aar

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">AI Пин</string>
+    <string name="app_developer">Берёза</string>
+    <string name="notif_channel_recording">Запись дня</string>
+    <string name="notif_channel_alerts">Важное</string>
+</resources>
