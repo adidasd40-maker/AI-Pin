@@ -99,14 +99,20 @@ class Pipeline private constructor(context: Context) {
         // Доделываем разбор прошлых разговоров при запуске: иначе «разбираю» остаётся навсегда,
         // если новых фрагментов речи после этого не было.
         scope.launch {
-            runCatching { delay(3_000); analyzeDueMeetings() }
+            runCatching {
+                delay(3_000)
+                // Сначала дописываем в память то, что осталось с прошлого раза.
+                if (memBuf.isNotEmpty()) flushMemory()
+                analyzeDueMeetings()
+            }
         }
     }
 
     fun stopAll() {
         started = false
-        memBuf.clear()
-        memStart.clear()
+        // Накопленную очередь НЕ стираем: она ещё не разобрана в память.
+        // При следующем запуске (ensureStarted) она будет обработана.
+        trimMemoryBuffer()
         _state.update { it.copy(running = false) }
     }
 
@@ -315,13 +321,18 @@ class Pipeline private constructor(context: Context) {
         val text = asrLock.withLock {
             try {
                 val local = localEngine
-                if (!settings.useDeepSeekAsr && local.isInstalled(chosenSpec())) {
+                if (!settings.useDeepSeekAsr) {
+                    // Пользователь выбрал локальное распознавание.
+                    // Раньше при отсутствии модели аудио молча уходило в DeepSeek —
+                    // это тратило деньги и нарушало приватность. Теперь только ожидание.
+                    if (!local.isInstalled(chosenSpec())) {
+                        throw IllegalStateException(
+                            "Модель «${chosenSpec().title}» не скачана — выберите другую или скачайте в настройках",
+                        )
+                    }
                     usedLocal = true
                     local.transcribe(file, chosenSpec())
-                } else if (settings.useDeepSeekAsr) {
-                    client.asr(file).text
                 } else {
-                    // выбрана офлайн, но модель не скачана — последний шанс через DeepSeek
                     client.asr(file).text
                 }
             } finally {
@@ -527,13 +538,23 @@ class Pipeline private constructor(context: Context) {
         runCatching { flushMemory() }
     }
 
+    /**
+     * Разобрать накопленные фразы в память.
+     *
+     * ВАЖНО: очередь очищается ТОЛЬКО после успешного сохранения.
+     * Раньше memBuf очищался до запроса, и при ошибке сети (401, 402, таймаут)
+     * накоплённые фразы исчезали навсегда — память по ним уже не извлекалась.
+     */
     private suspend fun flushMemory() {
         if (memBuf.isEmpty()) return
-        if (settings.apiKey.isBlank()) return
+        if (settings.apiKey.isBlank()) {
+            // Ключа нет — очередь НЕ трогаем: разберём, когда ключ появится.
+            // Ограничиваем размер, чтобы не росла бесконечно.
+            trimMemoryBuffer()
+            return
+        }
         val texts = memBuf.toList()
         val starts = memStart.toList()
-        memBuf.clear()
-        memStart.clear()
         try {
             val out = withRetry {
                 client.chat(
@@ -545,10 +566,28 @@ class Pipeline private constructor(context: Context) {
                 )
             }
             saveMemory(out, starts)
+            // Успех: убираем ровно те фразы, что обработали. Новые, добавленные
+            // во время запроса, остаются в очереди.
+            repeat(texts.size) {
+                if (memBuf.isNotEmpty()) {
+                    memBuf.removeAt(0)
+                    if (memStart.isNotEmpty()) memStart.removeAt(0)
+                }
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            // Ошибка: очередь остаётся, попробуем в следующий раз.
             reportError("memory", "Память: ${e.message}")
+            trimMemoryBuffer()
+        }
+    }
+
+    /** Не даём очереди расти бесконечно, если разбор долго не удаётся. */
+    private fun trimMemoryBuffer(maxItems: Int = 200) {
+        while (memBuf.size > maxItems) {
+            memBuf.removeAt(0)
+            if (memStart.isNotEmpty()) memStart.removeAt(0)
         }
     }
 

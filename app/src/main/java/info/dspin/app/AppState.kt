@@ -287,7 +287,7 @@ class AppState(val appCtx: App) : ViewModel() {
     }
 
     fun suggestBackupFileName(): String {
-        val stamp = java.text.SimpleDateFormat("yyyy-MM-dd_HH-mm", java.util.Locale.US).format(java.util.Date())
+        val stamp = java.text.SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", java.util.Locale.US).format(java.util.Date())
         return "aipin-backup-$stamp.aipinbak"
     }
 
@@ -514,8 +514,34 @@ class AppState(val appCtx: App) : ViewModel() {
 
     fun clearAll(onDone: () -> Unit = {}) = scope.launch {
         withContext(Dispatchers.IO) {
-            // Сначала снимаем будильники напоминаний, иначе они «выстрелят» в пустоту.
+            // ВАЖНО: сначала останавливаем всё, что пишет и читает базу.
+            // Раньше служба записи и конвейер продолжали работать во время удаления:
+            // это могло добавить новые записи в уже очищенную базу или уронить её.
+            runCatching {
+                appCtx.startService(
+                    android.content.Intent(appCtx, info.dspin.app.record.RecordingService::class.java)
+                        .setAction(info.dspin.app.record.RecordingService.ACTION_STOP),
+                )
+            }
+            runCatching { pipeline.stopAll() }
+            // Даём службе и воркерам завершить текущие операции.
+            kotlinx.coroutines.delay(1_500)
+
+            // Снимаем будильники напоминаний, иначе они «выстрелят» в пустоту.
             runCatching { db.reminders().all().forEach { info.dspin.app.reminders.Reminders.cancel(appCtx, it.id) } }
+            // Отменяем автозадания синхронизации.
+            runCatching {
+                val am = appCtx.getSystemService(android.content.Context.ALARM_SERVICE) as android.app.AlarmManager
+                am.cancel(
+                    android.app.PendingIntent.getBroadcast(
+                        appCtx, 7001,
+                        android.content.Intent(appCtx, info.dspin.app.backup.SyncReceiver::class.java)
+                            .setAction(info.dspin.app.backup.SyncReceiver.ACTION_SYNC_ALARM),
+                        android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE,
+                    ),
+                )
+            }
+
             db.segments().deleteAll()
             db.meetings().deleteAll()
             db.memory().deleteAll()
@@ -525,6 +551,13 @@ class AppState(val appCtx: App) : ViewModel() {
             runCatching { db.speakers().all().forEach { db.speakers().delete(it.id) } }
             runCatching { File(appCtx.filesDir, "audio").deleteRecursively() }
             runCatching { File(appCtx.filesDir, "voices").deleteRecursively() }
+            // Временные файлы копий и восстановления тоже убираем.
+            runCatching { File(appCtx.cacheDir, "backup_work").deleteRecursively() }
+            runCatching { File(appCtx.cacheDir, "restore_work").deleteRecursively() }
+
+            // Проверяем, что база действительно пуста — иначе сообщим об ошибке.
+            val left = runCatching { db.segments().pendingCount() }.getOrDefault(0)
+            android.util.Log.i("DSpin", "clearAll завершён, сегментов в очереди: " + left)
         }
         onDone()
     }

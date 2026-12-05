@@ -77,7 +77,9 @@ object QueryParser {
             val d = dateNum.groupValues[1].toIntOrNull()
             val m = dateNum.groupValues[2].toIntOrNull()
             val y = dateNum.groupValues[3].toIntOrNull() ?: cal.get(Calendar.YEAR)
-            if (d != null && m != null && d in 1..31 && m in 1..12) {
+            // Проверяем не только диапазон чисел, но и существование даты:
+            // 31 февраля Calendar молча превратил бы в 3 марта.
+            if (d != null && m != null && d in 1..31 && m in 1..12 && isValidDate(y, m - 1, d)) {
                 val c = Calendar.getInstance()
                 c.set(y, m - 1, d, 0, 0, 0)
                 c.set(Calendar.MILLISECOND, 0)
@@ -122,8 +124,12 @@ object QueryParser {
                 if (dow != null) {
                     val c = Calendar.getInstance()
                     c.timeInMillis = now
+                    // Сколько дней назад был этот день недели.
+                    // diff == 0 — сегодня, и это НЕ повод уходить на прошлую неделю.
+                    // Раньше условие `diff <= 0` отнимало 7 дней, и запрос «воскресенье»
+                    // в воскресенье показывал прошлую неделю вместо сегодняшнего дня.
                     var diff = c.get(Calendar.DAY_OF_WEEK) - dow
-                    if (diff <= 0) diff += 7
+                    if (diff < 0) diff += 7
                     c.add(Calendar.DAY_OF_YEAR, -diff)
                     dayStartMs = dayStart(c)
                     dayLabel = fmtDay(dayStartMs)
@@ -214,6 +220,14 @@ object QueryParser {
     }
 
     /** Обратное преобразование: «4 декабря с 13:43 до 14:00» из миллисекунд. */
+    /** Существует ли такая дата в календаре (29 февраля только в високосный год и т. п.). */
+    private fun isValidDate(year: Int, month0: Int, day: Int): Boolean {
+        val c = java.util.GregorianCalendar(year, month0, day)
+        return c.get(Calendar.YEAR) == year &&
+            c.get(Calendar.MONTH) == month0 &&
+            c.get(Calendar.DAY_OF_MONTH) == day
+    }
+
     fun formatRange(fromMs: Long, toMs: Long): String {
         val c = Calendar.getInstance().apply { timeInMillis = fromMs }
         val f = java.text.SimpleDateFormat("d MMMM", java.util.Locale.forLanguageTag("ru"))

@@ -91,7 +91,7 @@ class RecordingService : Service(), VadSegmenter.Listener {
     /** Диагностика: состояние сервиса и микрофона в logcat, чтобы найти причину остановок записи. */
     private fun logState(where: String) {
         val now = System.currentTimeMillis()
-        if (now - lastStateLog < 0) return
+        if (now - lastStateLog < 1000) return // не чаще раза в секунду
         lastStateLog = now
         android.util.Log.i(
             "DSpin",

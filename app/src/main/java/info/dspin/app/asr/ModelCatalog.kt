@@ -143,10 +143,15 @@ data class ModelSpec(
          * Zipformer (лёгкая) и DeepSeek (по сети).
          * Требует sherpa-onnx 2.x — в 1.13.8 ONNX-граф v4 не читается.
          */
-        val ALL: List<ModelSpec> = listOf(GIGAAM_V4, GIGAAM_MULTILINGUAL, ZIPFORMER_RU, DEEPSEEK)
+        val ALL: List<ModelSpec> = listOf(GIGAAM_V3, ZIPFORMER_RU, DEEPSEEK)
 
-        /** Ничего не скрыто. */
-        val HIDDEN: List<ModelSpec> = emptyList()
+        /**
+         * Модели, которые код знает, но пока не показывает.
+         * GigaAM v4 и Multilingual v2 ждут поддержки в sherpa-onnx (issue #4328 открыт):
+         * их ONNX-файлы не содержат метаданных, которые sherpa требует при загрузке
+         * ('vocab_size' does not exist in the metadata), поэтому приложение падало.
+         */
+        val HIDDEN: List<ModelSpec> = listOf(GIGAAM_V4, GIGAAM_MULTILINGUAL)
 
         fun byDir(dir: String?): ModelSpec? = ALL.firstOrNull { it.dir == dir }
     }

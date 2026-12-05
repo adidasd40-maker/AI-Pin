@@ -133,10 +133,23 @@ object Reminders {
     }
 
     /** После перезагрузки телефона будильники теряются — ставим заново. */
+    /**
+     * Восстановить все будущие напоминания (после перезагрузки, обновления или смены времени).
+     *
+     * Раньше планировалось ТОЛЬКО ближайшее: если оно по какой-то причине не срабатывало,
+     * остальные терялись. Теперь ставим будильник на каждое активное напоминание
+     * и отдельно — проверку просроченных.
+     */
     fun rescheduleAll(context: Context) = scope.launch {
         runCatching {
-            AppDb.get(context).reminders().nextUpcoming(System.currentTimeMillis())
-                ?.let { schedule(context, it) }
+            val db = AppDb.get(context)
+            val now = System.currentTimeMillis()
+            val active = db.reminders().active()
+            for (r in active) {
+                // Уже прошедшие показываем сразу, будущие — по будильнику.
+                if (r.notifyAt <= now) show(context, r) else schedule(context, r)
+            }
+            scheduleNextWake(context)
         }
     }
 

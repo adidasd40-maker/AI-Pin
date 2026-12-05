@@ -24,35 +24,22 @@ class SyncReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         val action = intent?.action ?: return
         if (action != ACTION_SYNC_ALARM && action != ACTION_NETWORK) return
-        val pending = goAsync()
+
+        // goAsync() не превращает получатель в службу: система может убить процесс
+        // посреди создания архива (оно занимает секунды и десятки мегабайт).
+        // Поэтому запускаем обычную foreground-службу — её Android не прибьёт,
+        // пока она сама не завершится.
         val app = context.applicationContext
-        CoroutineScope(Dispatchers.IO).launch {
-            try {
-                runSync(context, app)
-            } finally {
-                pending.finish()
-            }
+        runCatching {
+            androidx.core.content.ContextCompat.startForegroundService(
+                app,
+                Intent(app, SyncService::class.java).setAction(action),
+            )
+        }.onFailure {
+            android.util.Log.w("DSpin", "не удалось запустить службу синхронизации: " + it.message)
         }
     }
 
-    private suspend fun runSync(context: Context, app: Context) {
-        val settings = Settings(context)
-        if (settings.yandexToken.isBlank()) return
-        val decision = SyncScheduler.check(context, settings)
-        if (!decision.allowed) {
-            if (decision.retryInMinutes > 0) SyncScheduler.scheduleWake(context, decision.retryInMinutes)
-            return
-        }
-        val code = settings.recoveryCode.ifBlank { BackupManager.newCode().also { settings.recoveryCode = it } }
-        val file = runCatching {
-            BackupManager.createArchive(context, code, settings.backupWithAudio)
-        }.getOrNull() ?: return
-        val ok = runCatching { YandexDisk(settings.yandexToken).upload(file) { } }.getOrDefault(false)
-        file.delete()
-        if (ok) settings.lastBackupAt = System.currentTimeMillis()
-        // Планируем следующий запуск.
-        SyncScheduler.reschedule(context)
-    }
 
     companion object {
         const val ACTION_SYNC_ALARM = "info.dspin.app.SYNC_ALARM"
@@ -60,9 +47,3 @@ class SyncReceiver : BroadcastReceiver() {
     }
 }
 
-/** Реагирует на появление сети: если ждали Wi-Fi — сразу копируем. */
-class NetworkWatcher : ConnectivityManager.NetworkCallback() {
-    override fun onAvailable(network: Network) {
-        // Ничего не делаем: сеть зарегистрирована в App при старте.
-    }
-}

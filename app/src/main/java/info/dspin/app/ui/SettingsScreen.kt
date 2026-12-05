@@ -170,6 +170,24 @@ fun SettingsScreen(vm: AppState, activity: MainActivity, onBack: () -> Unit, onO
                             onValueChange = { s.baseUrl = it },
                             label = "https://api.deepseek.com",
                         )
+                        // Предупреждаем, если адрес не официальный: ключ уйдёт на него.
+                        val custom = s.baseUrl.isNotBlank() &&
+                            !s.baseUrl.trim().trimEnd('/').equals(
+                                info.dspin.app.data.Settings.DEFAULT_BASE_URL.trimEnd('/'),
+                                ignoreCase = true,
+                            )
+                        if (custom) {
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                if (!s.baseUrl.trim().startsWith("https://", ignoreCase = true)) {
+                                    "Адрес не https — ключ не будет отправлен, используется официальный адрес DeepSeek."
+                                } else {
+                                    "Свой адрес: ключ DeepSeek будет отправлен на него. Указывайте только доверенный сервер."
+                                },
+                                color = if (s.baseUrl.trim().startsWith("https://", ignoreCase = true)) warn else rec,
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
                     }
                 }
             }

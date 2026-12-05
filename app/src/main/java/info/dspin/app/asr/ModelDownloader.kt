@@ -94,6 +94,17 @@ class ModelDownloader(context: Context) {
                     downloadOne(chosen, file, part)
                     downloaded[file.name] = part
                 }
+                // 17: проверяем, что скачались ровно те размеры, что указаны в каталоге.
+                // Недокачанный или битый файл не должен попасть в установку —
+                // иначе модель «установлена», но распознавание падает.
+                for (f in chosen.files) {
+                    val got = downloaded[f.name] ?: continue
+                    if (got.length() != f.size) {
+                        throw IOException(
+                            "Файл ${f.name} скачан не полностью: ${got.length()} из ${f.size} байт",
+                        )
+                    }
+                }
                 _state.update { it.copy(currentFile = "устанавливаю модель…") }
                 LocalAsr(app).install(chosen, downloaded)
                 // после установки промежуточные файлы не нужны
@@ -105,16 +116,31 @@ class ModelDownloader(context: Context) {
         }
     }
 
+    /**
+     * Скачать файл с продолжением.
+     *
+     * Если прошлая попытка оборвалась, в .part уже лежит часть файла — просим у сервера
+     * только остаток через заголовок Range. Раньше файл каждый раз открывался с нуля
+     * (FileOutputStream), и при плохой сети модель не удавалось докачать никогда.
+     */
     private fun downloadOne(spec: ModelSpec, file: ModelFile, part: File) {
-        val req = Request.Builder().url(spec.url(file.name)).build()
+        val have = if (part.exists()) part.length() else 0L
+        if (have > 0 && have == file.size) return // уже скачано целиком
+        val builder = Request.Builder().url(spec.url(file.name))
+        if (have > 0) builder.header("Range", "bytes=$have-")
+        val req = builder.build()
         client.newCall(req).execute().use { resp ->
+            // 206 — сервер отдал остаток, 200 — начал сначала (тогда пишем с нуля).
             if (!resp.isSuccessful) throw IOException("HTTP ${resp.code}")
+            val append = have > 0 && resp.code == 206
+            if (!append && part.exists()) part.delete()
             val body = resp.body ?: throw IOException("Пустое тело")
             val total = if (body.contentLength() > 0) body.contentLength() else file.size
             val base = _state.value.bytesDone
             _state.update { it.copy(currentFile = file.name) }
             body.byteStream().use { input ->
-                FileOutputStream(part).use { out ->
+                // Дозапись в конец, если сервер продолжил с места обрыва.
+                FileOutputStream(part, append).use { out ->
                     val buf = ByteArray(256 * 1024)
                     var written = 0L
                     var lastTick = System.currentTimeMillis()

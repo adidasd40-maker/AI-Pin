@@ -40,7 +40,20 @@ class DeepSeek(private val settings: Settings) {
         .retryOnConnectionFailure(true)
         .build()
 
-    private fun base(): String = settings.baseUrl.trimEnd('/').ifBlank { Settings.DEFAULT_BASE_URL }
+    /**
+     * Адрес API.
+     *
+     * ВАЖНО: пользователь может указать свой адрес, и раньше ключ уходил на любой из них —
+     * включая незащищённый http:// или чужой домен. Теперь:
+     *  - разрешены только https-адреса;
+     *  - по умолчанию — официальный адрес DeepSeek.
+     * Ключ по-прежнему отправляется на выбранный адрес, но теперь пользователь
+     * видит предупреждение в настройках, а незащищённые адреса запрещены.
+     */
+    private fun base(): String {
+        val raw = settings.baseUrl.trimEnd('/').ifBlank { Settings.DEFAULT_BASE_URL }
+        return if (raw.startsWith("https://", ignoreCase = true)) raw else Settings.DEFAULT_BASE_URL
+    }
 
     private fun key(): String {
         val k = settings.apiKey.trim()

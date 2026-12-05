@@ -342,6 +342,13 @@ abstract class AppDb : RoomDatabase() {
         @Volatile
         private var inst: AppDb? = null
 
+        /**
+         * ВАЖНО: автоматическое удаление базы при несовместимой миграции УБРАНО.
+         * Приложение хранит месяцы личных записей — потеря их при обновлении недопустима.
+         * Если миграции не хватает, Room выбросит IllegalStateException, и это будет видно
+         * в логах, а не приведёт к молчаливой потере данных.
+         */
+
         /** v4 → v5: у голоса появился пол. Данные не трогаем, только добавляем колонку. */
         private val MIGRATION_4_5 = object : androidx.room.migration.Migration(4, 5) {
             override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
@@ -357,7 +364,6 @@ abstract class AppDb : RoomDatabase() {
         fun get(context: Context): AppDb = inst ?: synchronized(this) {
             inst ?: Room.databaseBuilder(context.applicationContext, AppDb::class.java, "dspin.db")
                 .addMigrations(MIGRATION_4_5)
-                .fallbackToDestructiveMigration(dropAllTables = true)
                 .build()
                 .also { inst = it }
         }

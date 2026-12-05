@@ -69,6 +69,10 @@ interface ReminderDao {
     @Query("SELECT * FROM reminders WHERE id = :id")
     suspend fun byId(id: Long): ReminderEntity?
 
+    /** Все незавершённые напоминания — для восстановления будильников после перезагрузки. */
+    @Query("SELECT * FROM reminders WHERE done = 0 ORDER BY dueAt")
+    suspend fun active(): List<ReminderEntity>
+
     @Query("SELECT COUNT(*) FROM reminders WHERE done = 0")
     suspend fun activeCount(): Int
 }

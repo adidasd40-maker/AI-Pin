@@ -12,8 +12,8 @@ class Settings(context: Context) {
 
     /** API-ключ DeepSeek. Хранится в приватном хранилище приложения. */
     var apiKey: String
-        get() = sp.getString("api_key", "") ?: ""
-        set(v) = sp.edit { putString("api_key", v.trim()) }
+        get() = SecureStore.decrypt(sp.getString("api_key", "") ?: "")
+        set(v) = sp.edit { putString("api_key", SecureStore.encrypt(v.trim())) }
 
     /** Основной адрес API. Пользователь может заменить (например, если доступен другой шлюз). */
     var baseUrl: String
@@ -68,7 +68,7 @@ class Settings(context: Context) {
         set(v) = sp.edit { putBoolean("filter_broadcast", v) }
     /** Какая офлайн-модель выбрана (каталог [info.dspin.app.asr.ModelSpec]). */
     var asrModel: String
-        get() = sp.getString("asr_model", info.dspin.app.asr.ModelSpec.GIGAAM_V4.dir) ?: info.dspin.app.asr.ModelSpec.GIGAAM_V4.dir
+        get() = sp.getString("asr_model", info.dspin.app.asr.ModelSpec.GIGAAM_V3.dir) ?: info.dspin.app.asr.ModelSpec.GIGAAM_V3.dir
         set(v) = sp.edit { putString("asr_model", v) }
 
     /** Если true — расшифровка останавливается при работе от аккумулятора. */
@@ -210,8 +210,8 @@ class Settings(context: Context) {
 
     /** Токен Яндекс.Диска. Хранится только на телефоне, как и ключ DeepSeek. */
     var yandexToken: String
-        get() = sp.getString("yandex_token", "") ?: ""
-        set(v) = sp.edit { putString("yandex_token", v) }
+        get() = SecureStore.decrypt(sp.getString("yandex_token", "") ?: "")
+        set(v) = sp.edit { putString("yandex_token", SecureStore.encrypt(v)) }
 
     /** Логин владельца Диска — показываем «подключено как …». */
     var yandexLogin: String
@@ -220,8 +220,8 @@ class Settings(context: Context) {
 
     /** Код восстановления: без него копию не открыть. */
     var recoveryCode: String
-        get() = sp.getString("recovery_code", "") ?: ""
-        set(v) = sp.edit { putString("recovery_code", v) }
+        get() = SecureStore.decrypt(sp.getString("recovery_code", "") ?: "")
+        set(v) = sp.edit { putString("recovery_code", SecureStore.encrypt(v)) }
 
     /** Копировать ли аудио (иначе копия только с текстом — быстрее и меньше). */
     var backupWithAudio: Boolean

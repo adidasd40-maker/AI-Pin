@@ -35,7 +35,7 @@ class LocalAsr(private val context: Context) {
      * Каталоги моделей, которые текущая sherpa-onnx не читает.
      * Пусто: обновились до sherpa-onnx 2.0.1 — она поддерживает GigaAM v4 и Multilingual v2.
      */
-    private val UNSUPPORTED_DIRS = emptySet<String>()
+    private val UNSUPPORTED_DIRS = setOf("gigaam-v4", "gigaam-multilingual")
 
     fun dirFor(spec: ModelSpec): File = File(context.filesDir, "asr/${spec.dir}")
 

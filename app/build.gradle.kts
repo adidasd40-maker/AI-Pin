@@ -33,9 +33,12 @@ android {
             val ks = System.getProperty("user.home") + "/.android/dspin-release.keystore"
             if (file(ks).exists()) {
                 storeFile = file(ks)
-                storePassword = System.getenv("DSPIN_STORE_PASS") ?: "dspinRelease2026"
+                // Пароли НЕ хранятся в исходнике: только переменные окружения.
+                // Без них сборка release остановится с понятной ошибкой —
+                // так ключ подписи не утечёт вместе с кодом.
+                storePassword = System.getenv("DSPIN_STORE_PASS")
                 keyAlias = "dspin"
-                keyPassword = System.getenv("DSPIN_KEY_PASS") ?: "dspinRelease2026"
+                keyPassword = System.getenv("DSPIN_KEY_PASS")
             }
         }
     }
@@ -44,15 +47,25 @@ android {
         release {
             // Обфускация и удаление неиспользуемого кода: без них антивирусы видят
             // «сырой» APK без защиты и чаще помечают его как подозрительный.
-            isDebuggable = true
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
-            if (file(System.getProperty("user.home") + "/.android/dspin-release.keystore").exists()) {
+            // Подпись подключаем только если есть и файл ключа, и пароли из окружения.
+            // Иначе собирается неподписанный APK (удобно для CI и проверки кода),
+            // а не падение сборки с непонятной ошибкой.
+            val ksReady = file(System.getProperty("user.home") + "/.android/dspin-release.keystore").exists() &&
+                !System.getenv("DSPIN_STORE_PASS").isNullOrBlank() &&
+                !System.getenv("DSPIN_KEY_PASS").isNullOrBlank()
+            if (ksReady) {
                 signingConfig = signingConfigs.getByName("personal")
+            } else {
+                logger.lifecycle(
+                    "Подпись не настроена: задайте DSPIN_STORE_PASS и DSPIN_KEY_PASS, " +
+                        "иначе APK будет неподписанным.",
+                )
             }
         }
     }

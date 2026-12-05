@@ -114,7 +114,8 @@ object BackupManager {
                 Charsets.UTF_8,
             )
 
-            val stamp = java.text.SimpleDateFormat("yyyy-MM-dd_HH-mm", java.util.Locale.US).format(java.util.Date())
+            // Имя с секундами: две копии в одну минуту не должны перезаписывать друг друга.
+            val stamp = java.text.SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", java.util.Locale.US).format(java.util.Date())
             val out = File(context.cacheDir, "aipin-backup-$stamp.aipinbak")
             if (out.exists()) out.delete()
 
@@ -131,13 +132,16 @@ object BackupManager {
         }
 
     /**
-     * Восстановить данные из архива.
-     * [merge] = true — только добавить карточки голосов/память поверх текущих данных,
-     * не трогая базу (безопасный режим при сомнениях).
-     * [merge] = false — полная замена базы и аудио.
+     * Восстановить данные из архива — ПОЛНАЯ ЗАМЕНА текущих данных.
+     *
+     * Параметр [merge] оставлен для совместимости, но фактического слияния нет:
+     * раньше комментарий обещал объединение, а код всё равно не сливал базу —
+     * это вводило в заблуждение. Теперь поведение одно и понятное: данные
+     * заменяются содержимым архива, старые аудиофайлы удаляются.
      *
      * Возвращает число разговоров в базе после восстановления.
      */
+    @Suppress("UNUSED_PARAMETER")
     suspend fun restore(context: Context, archive: File, password: String, merge: Boolean): Int =
         withContext(Dispatchers.IO) {
             val work = File(context.cacheDir, "restore_work").apply { mkdirs() }
@@ -161,16 +165,21 @@ object BackupManager {
             runCatching { AppDb.get(context).close() }
             AppDb.forget()
 
-            if (!merge) {
-                dbFile.parentFile?.mkdirs()
-                File(dbFile.path + "-wal").delete()
-                File(dbFile.path + "-shm").delete()
-                dbSrc.copyTo(dbFile, overwrite = true)
-            }
-            // В режиме слияния базу не трогаем: см. оговорку в интерфейсе.
+            // Всегда полная замена: закрыли базу, убрали журналы, подставили файл.
+            dbFile.parentFile?.mkdirs()
+            File(dbFile.path + "-wal").delete()
+            File(dbFile.path + "-shm").delete()
+            dbSrc.copyTo(dbFile, overwrite = true)
 
             File(work, "audio").takeIf { it.exists() }?.let { audioSrc ->
                 val audioDst = File(context.filesDir, "audio").apply { mkdirs() }
+                // В архиве — ровно те файлы, что нужны восстановленной базе.
+                // Старые удаляем, иначе база и папка аудио расходятся:
+                // в базе нет записи, а файл занимает место и путает поиск.
+                val keep = audioSrc.listFiles()?.map { it.name }?.toSet() ?: emptySet()
+                audioDst.listFiles()?.forEach { old ->
+                    if (old.isFile && old.name !in keep) runCatching { old.delete() }
+                }
                 audioSrc.listFiles()?.forEach { f ->
                     runCatching { f.copyTo(File(audioDst, f.name), overwrite = true) }
                 }
