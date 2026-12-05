@@ -22,7 +22,14 @@ android {
         // Только ARM: на телефоне ставится arm64, а APK в три раза меньше, чем со всеми ABI
         // (движок распознавания распаковывается на каждую архитектуру).
         ndk {
-            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+            // x86_64 — ТОЛЬКО для сборки под эмулятор (флаг -Pemulator).
+            // Обычный APK для телефона по-прежнему собирается с двумя ARM.
+            val forEmulator = project.hasProperty("emulator")
+            abiFilters += if (forEmulator) {
+                listOf("x86_64")
+            } else {
+                listOf("arm64-v8a", "armeabi-v7a")
+            }
         }
     }
 

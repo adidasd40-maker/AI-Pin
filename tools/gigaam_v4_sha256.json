@@ -1,5 +1,10 @@
 {
-  "v4_ctc.int8.onnx": "0baf443323183ebd8570fdf22c2221820dd37a2d4f2e22cd44ba53c35ea7479a",
-  "v4_ctc_e2e_vocab.txt": "c6a37fab667d53c37e66835c90083808daa116c3993c5e93ce518b5a3896de6e",
-  "v4_ctc_vocab.txt": "97cb664d8616a79bd32cec70a928613eda6792cf135f212c81cfc954ea32d1c1"
+  "модель v4_e2e.onnx": {
+    "sha256": "1efac243e1d1aeb607b283a99ff1acb5999ec41de355135408be839f55807525",
+    "size": 247197329
+  },
+  "словарь v4_e2e_vocab.txt": {
+    "sha256": "c6a37fab667d53c37e66835c90083808daa116c3993c5e93ce518b5a3896de6e",
+    "size": 843
+  }
 }
